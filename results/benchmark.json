@@ -1,0 +1,533 @@
+{
+  "qwen2.5:3b": [
+    {
+      "question": "Where can I buy groceries close to my place?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "category": "supermarket",
+          "location": "Mechelen, Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 91.8,
+      "tokens_per_s": 5.7
+    },
+    {
+      "question": "What number do I call in an emergency here?",
+      "expected": "country_facts",
+      "called": [
+        "country_facts"
+      ],
+      "arguments": [
+        {
+          "country": "Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.6,
+      "tokens_per_s": 5.5
+    },
+    {
+      "question": "How do I register my address at the town hall as a foreigner?",
+      "expected": "search_official",
+      "called": [
+        "search_official"
+      ],
+      "arguments": [
+        {
+          "country": "Belgium",
+          "question": "register address as foreigner"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.5,
+      "tokens_per_s": 5.9
+    },
+    {
+      "question": "By the way, I'm vegetarian, keep that in mind.",
+      "expected": "remember",
+      "called": [
+        "remember"
+      ],
+      "arguments": [
+        {
+          "key": "diet",
+          "value": "vegetarian"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 6.7,
+      "tokens_per_s": 5.4
+    },
+    {
+      "question": "Are there public holidays coming up when shops will be closed?",
+      "expected": "public_holidays",
+      "called": [
+        "public_holidays"
+      ],
+      "arguments": [
+        {
+          "country_code": "BE"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.1,
+      "tokens_per_s": 6.2
+    },
+    {
+      "question": "Tell me some curiosities about the history of my new city.",
+      "expected": "local_guide",
+      "called": [
+        "local_guide"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen",
+          "topic": "history_and_curiosities"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.8,
+      "tokens_per_s": 5.4
+    },
+    {
+      "question": "How much is 50 euros in Mexican pesos?",
+      "expected": "convert_currency",
+      "called": [
+        "convert_currency"
+      ],
+      "arguments": [
+        {
+          "amount": 50,
+          "from_currency": "EUR",
+          "to_currency": "MXN"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.9,
+      "tokens_per_s": 5.4
+    },
+    {
+      "question": "Do I need an umbrella this week?",
+      "expected": "weather_forecast",
+      "called": [
+        "weather_forecast"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.3,
+      "tokens_per_s": 5.5
+    },
+    {
+      "question": "Add 'open a Belgian bank account' to my to-do list.",
+      "expected": "add_task",
+      "called": [
+        "add_task"
+      ],
+      "arguments": [
+        {
+          "title": "open a Belgian bank account"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 6.0,
+      "tokens_per_s": 5.4
+    },
+    {
+      "question": "I need a pharmacy, any near me?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "category": "pharmacy",
+          "location": "Mechelen, Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.1,
+      "tokens_per_s": 5.2
+    }
+  ],
+  "llama3.2:3b": [
+    {
+      "question": "Where can I buy groceries close to my place?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "category": "supermarket",
+          "location": "Mechelen, Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 83.5,
+      "tokens_per_s": 4.1
+    },
+    {
+      "question": "What number do I call in an emergency here?",
+      "expected": "country_facts",
+      "called": [
+        "country_facts"
+      ],
+      "arguments": [
+        {
+          "country": "BE"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.3,
+      "tokens_per_s": 4.6
+    },
+    {
+      "question": "How do I register my address at the town hall as a foreigner?",
+      "expected": "search_official",
+      "called": [
+        "search_official"
+      ],
+      "arguments": [
+        {
+          "country": "Belgium",
+          "question": "register address as foreigner"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.9,
+      "tokens_per_s": 4.6
+    },
+    {
+      "question": "By the way, I'm vegetarian, keep that in mind.",
+      "expected": "remember",
+      "called": [
+        "remember",
+        "remember",
+        "remember",
+        "remember"
+      ],
+      "arguments": [
+        {
+          "key": "origin_country",
+          "value": "Mexico"
+        },
+        {
+          "key": "neighbourhood_or_address",
+          "value": "null"
+        },
+        {
+          "key": "reason_for_moving",
+          "value": "studies at Thomas More"
+        },
+        {
+          "key": "nationality",
+          "value": "Mexican"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 31.4,
+      "tokens_per_s": 4.1
+    },
+    {
+      "question": "Are there public holidays coming up when shops will be closed?",
+      "expected": "public_holidays",
+      "called": [
+        "public_holidays"
+      ],
+      "arguments": [
+        {
+          "country_code": "BE"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.4,
+      "tokens_per_s": 4.8
+    },
+    {
+      "question": "Tell me some curiosities about the history of my new city.",
+      "expected": "local_guide",
+      "called": [
+        "local_guide"
+      ],
+      "arguments": [
+        {
+          "topic": "history_and_curiosities",
+          "city": "Mechelen"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 6.9,
+      "tokens_per_s": 4.5
+    },
+    {
+      "question": "How much is 50 euros in Mexican pesos?",
+      "expected": "convert_currency",
+      "called": [
+        "convert_currency"
+      ],
+      "arguments": [
+        {
+          "amount": "50",
+          "from_currency": "EUR",
+          "to_currency": "MXN"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 7.2,
+      "tokens_per_s": 4.9
+    },
+    {
+      "question": "Do I need an umbrella this week?",
+      "expected": "weather_forecast",
+      "called": [
+        "weather_forecast"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 5.6,
+      "tokens_per_s": 4.4
+    },
+    {
+      "question": "Add 'open a Belgian bank account' to my to-do list.",
+      "expected": "add_task",
+      "called": [
+        "add_task"
+      ],
+      "arguments": [
+        {
+          "title": "open a Belgian bank account"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 6.6,
+      "tokens_per_s": 4.4
+    },
+    {
+      "question": "I need a pharmacy, any near me?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "category": "pharmacy",
+          "location": "Mechelen, Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 6.1,
+      "tokens_per_s": 4.7
+    }
+  ],
+  "qwen3:4b": [
+    {
+      "question": "Where can I buy groceries close to my place?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "category": "supermarket",
+          "location": "Mechelen, Belgium",
+          "limit": 10
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 264.8,
+      "tokens_per_s": 2.1
+    },
+    {
+      "question": "What number do I call in an emergency here?",
+      "expected": "country_facts",
+      "called": [
+        "country_facts"
+      ],
+      "arguments": [
+        {
+          "country": "Belgium"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 101.1,
+      "tokens_per_s": 2.2
+    },
+    {
+      "question": "How do I register my address at the town hall as a foreigner?",
+      "expected": "search_official",
+      "called": [
+        "search_official",
+        "search_official"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen",
+          "country": "Belgium",
+          "question": "register address as foreigner"
+        },
+        {
+          "country": "Belgium",
+          "question": "register address as foreigner",
+          "city": "Mechelen"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 1641.5,
+      "tokens_per_s": 1.5
+    },
+    {
+      "question": "By the way, I'm vegetarian, keep that in mind.",
+      "expected": "remember",
+      "called": [
+        "remember"
+      ],
+      "arguments": [
+        {
+          "key": "diet",
+          "value": "vegetarian"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 115.4,
+      "tokens_per_s": 3.0
+    },
+    {
+      "question": "Are there public holidays coming up when shops will be closed?",
+      "expected": "public_holidays",
+      "called": [
+        "public_holidays"
+      ],
+      "arguments": [
+        {
+          "country_code": "BE"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 68.2,
+      "tokens_per_s": 3.2
+    },
+    {
+      "question": "Tell me some curiosities about the history of my new city.",
+      "expected": "local_guide",
+      "called": [
+        "local_guide"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen",
+          "topic": "history_and_curiosities"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 74.3,
+      "tokens_per_s": 3.5
+    },
+    {
+      "question": "How much is 50 euros in Mexican pesos?",
+      "expected": "convert_currency",
+      "called": [
+        "convert_currency"
+      ],
+      "arguments": [
+        {
+          "amount": 50,
+          "from_currency": "EUR",
+          "to_currency": "MXN"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 69.8,
+      "tokens_per_s": 3.5
+    },
+    {
+      "question": "Do I need an umbrella this week?",
+      "expected": "weather_forecast",
+      "called": [
+        "weather_forecast"
+      ],
+      "arguments": [
+        {
+          "city": "Mechelen"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 77.3,
+      "tokens_per_s": 3.5
+    },
+    {
+      "question": "Add 'open a Belgian bank account' to my to-do list.",
+      "expected": "add_task",
+      "called": [
+        "add_task"
+      ],
+      "arguments": [
+        {
+          "title": "open a Belgian bank account"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 93.1,
+      "tokens_per_s": 3.5
+    },
+    {
+      "question": "I need a pharmacy, any near me?",
+      "expected": "find_places",
+      "called": [
+        "find_places"
+      ],
+      "arguments": [
+        {
+          "location": "Mechelen, Belgium",
+          "limit": 3,
+          "category": "pharmacy"
+        }
+      ],
+      "correct": true,
+      "args_ok": true,
+      "seconds": 74.3,
+      "tokens_per_s": 3.5
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+ollama>=0.5
+requests>=2.31
+ddgs>=9.0
+streamlit>=1.40
+folium>=0.17
+streamlit-folium>=0.22
+pytest>=8.0
