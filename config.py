@@ -15,7 +15,7 @@ CACHE_DIR.mkdir(exist_ok=True)
 # choice"). The first one that is installed is used: on a laptop with an 8 GB
 # GPU the 7B model fits in video memory; on a CPU-only laptop the 3B model is
 # the one that is fast enough. NEWCOMER_MODEL=... forces a model.
-PREFERRED_MODELS = ["qwen2.5:7b", "qwen2.5:3b"]
+PREFERRED_MODELS = ["qwen2.5:3b", "qwen2.5:7b"]
 DEFAULT_MODEL = os.getenv("NEWCOMER_MODEL", "qwen2.5:3b")
 
 
