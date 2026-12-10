@@ -68,6 +68,16 @@ def test_run_tool_never_raises(agent, monkeypatch):
     assert agent.run_tool("remember", "{not json").startswith("Error")
     # Unknown extra arguments from the model are ignored.
     assert "Saved" in agent.run_tool("remember", {"key": "diet", "value": "vegetarian", "x": 1})
+    # several facts in one call (small models make one call per turn)
+    out = agent.run_tool("remember", {"facts": [
+        {"key": "name", "value": "Alex"}, {"key": "nationality", "value": "Spanish"},
+        {"key": "destination city", "value": "Mechelen"}]})
+    assert out.count("Saved") == 3
+    assert agent.memory.profile()["destination_city"] == "Mechelen"
+    assert "Saved" in agent.run_tool("remember", {"facts": '{"move_date": "September"}'})
+    out = agent.run_tool("remember", {"facts": {"diet": "vegetarian", "job": None,
+                                                "move_date": "not specified"}})
+    assert out.count("Saved") == 1 and agent.memory.profile()["move_date"] == "September"
 
 
 def test_unknown_place_category(agent):

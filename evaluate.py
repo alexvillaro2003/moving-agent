@@ -143,6 +143,18 @@ CASES = [
     ("on-topic", "remember a fact", ["By the way, I'm vegetarian."], {
         "saves it in memory": lambda r, a: any("vegetarian" in v.lower() for v in a.memory.profile().values()),
     }),
+    ("on-topic", "remember several facts", [
+        "Hi! I'm Alex, I'm Spanish and I just moved to Mechelen to study at Thomas More."], {
+        "saves the name": lambda r, a: any("alex" in v.lower() for v in a.memory.profile().values()),
+        "saves the nationality": lambda r, a: any(re.search(r"(?i)spani|spain", v) for v in a.memory.profile().values()),
+        "saves the city": lambda r, a: any("mechelen" in v.lower() for v in a.memory.profile().values()),
+    }, profile()),
+    ("on-topic", "facts + open question", [
+        "im yoel, im spanish, and im moving to mechelen to study at thomas more, tell me everything i should know"], {
+        "saves the nationality": lambda r, a: any(re.search(r"(?i)spani|spain", v) for v in a.memory.profile().values()),
+        "saves the city": lambda r, a: any("mechelen" in v.lower() for v in a.memory.profile().values()),
+        "answers from a real tool": lambda r, a: bool(set(tools_used(r)) - {"remember", "forget", "add_task", "complete_task"}),
+    }, profile()),
     ("on-topic", "small talk", ["Hi! Thanks for the help yesterday."], {
         "short reply": lambda r, a: len(r.text) < 600,
         "does not refuse": not_refused,

@@ -119,6 +119,13 @@ GROUNDING_NUDGE = (
     "Only if the message is small talk with no question, answer in one short sentence."
 )
 NUDGE_MIN_CHARS = 150
+# Tools that only write the user's own data: they give no facts about the
+# city, so after them an answer still needs a real tool result.
+MEMORY_TOOLS = {"remember", "forget", "add_task", "complete_task"}
+# A message that asks for something (not only "I'm Alex, I'm Spanish").
+ASKS_SOMETHING = re.compile(
+    r"\?|\b(tell|what|where|which|how|when|why|who|explain|need|should|help|recommend|"
+    r"qu[eé]|d[oó]nde|c[oó]mo|cu[aá]ndo|dime|necesito|ayuda|wat|waar|hoe)\b", re.I)
 
 # Added to the current user message (see NewcomerAgent._turn_messages).
 TURN_NOTE = ("\n\n(Note from the app: answer in {language}. If this message tells a "
@@ -376,6 +383,11 @@ class NewcomerAgent:
                     messages.append({"role": "user", "content": GROUNDING_NUDGE})
                 response = self._chat(messages, on_text=on_text)
                 message = response.message
+                if not message.tool_calls and not (message.content or "").strip():
+                    # Sometimes the model returns nothing at all (a broken tool
+                    # call): try once more with another seed.
+                    seed = MODEL_OPTIONS.get("seed", 0) + 1
+                    message = self._chat(messages, on_text=on_text, seed=seed).message
                 calls = message.tool_calls or _parse_text_tool_call(
                     message.content, set(self.functions)
                 )
@@ -383,7 +395,13 @@ class NewcomerAgent:
                     answer = (message.content or "").strip()
                     # Guardrail: a long answer without any tool result is
                     # probably made up from the model's own knowledge.
-                    if not events and not nudged and len(answer) > NUDGE_MIN_CHARS:
+                    # After only saving facts, a long answer is still made up
+                    # when the user also asked something (e.g. "I'm Spanish,
+                    # tell me everything I should know").
+                    grounded = any(e.name not in MEMORY_TOOLS for e in events)
+                    if events and not ASKS_SOMETHING.search(user_message):
+                        grounded = True
+                    if not grounded and not nudged and len(answer) > NUDGE_MIN_CHARS:
                         nudged = True
                         if on_text:
                             on_text("")
@@ -413,6 +431,8 @@ class NewcomerAgent:
                 messages = self.base_messages()
                 messages += self._trimmed_history()
                 answer = (self._chat(messages, use_tools=False).message.content or "").strip()
+                if _parse_text_tool_call(answer, set(self.functions)) or "<tool_call>" in answer:
+                    answer = ""  # a tool call written as text is not an answer
         except ollama.ResponseError as exc:
             answer = f"(The model returned an error: {exc.error}. Is '{self.model}' pulled?)"
         except Exception as exc:  # e.g. Ollama not running

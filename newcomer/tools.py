@@ -19,6 +19,7 @@ add_task / ...      local SQLite memory (moving checklist)
 ==================  ===========================================
 """
 
+import json
 import math
 import re
 from datetime import date
@@ -471,6 +472,9 @@ def _split_sections(text: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
+_EMPTY_VALUES = {"", "none", "null", "unknown", "not specified", "n/a", "-", "..."}
+
+
 class ToolBox:
     """Holds the tools and their JSON schemas for Ollama tool calling."""
 
@@ -613,10 +617,17 @@ class ToolBox:
         return fallback or f"No guide found for '{city}'. Try the city name in English."
 
     # ----- paperwork / official information -----------------------------
-    def search_official(self, question: str, country: str, city: str = "") -> str:
+    def search_official(self, question: str = "", country: str = "", city: str = "") -> str:
+        question = question or "register as a new resident"
         # The model often forgets the user's nationality (or assumes "EU
         # citizen"), but the rules depend on it, so the tool uses memory.
         profile = self.memory.profile()
+        # It also forgets the country: take it from memory, or search with
+        # the city alone.
+        country = country or profile.get("destination_country", "")
+        city = city or profile.get("destination_city", "")
+        if not country and not city:
+            return "Error: give the country (and city) where the user lives."
         nationality = profile.get("nationality") or profile.get("origin_country", "")
         if nationality:
             question = re.sub(
@@ -761,7 +772,29 @@ class ToolBox:
         )
 
     # ----- memory ---------------------------------------------------------
-    def remember(self, key: str, value: str) -> str:
+    def remember(self, facts=None, key: str = "", value: str = "") -> str:
+        # Small models make one tool call per turn, so all the facts of a
+        # message come in one call: facts={"nationality": "Spanish", ...}.
+        # key/value (one fact) is still accepted.
+        if isinstance(facts, str):
+            try:
+                facts = json.loads(facts)
+            except json.JSONDecodeError:
+                facts = None
+        if isinstance(facts, list):  # [{"key": ..., "value": ...}, ...]
+            facts = {f.get("key", ""): f.get("value", "") for f in facts if isinstance(f, dict)}
+        items = list(facts.items()) if isinstance(facts, dict) else []
+        if key or value:
+            items.append((key, value))
+        # The model sometimes fills unknown facts with None or "not specified".
+        items = [(k, v) for k, v in items if v is not None
+                 and str(v).strip().lower() not in _EMPTY_VALUES
+                 and not str(v).strip().startswith("<")]
+        if not items:
+            return "Error: nothing to save. Use facts={\"fact_name\": \"value\"}."
+        return "\n".join(self._remember_one(k, v) for k, v in items)
+
+    def _remember_one(self, key, value) -> str:
         key = str(key).strip().lower().replace(" ", "_").replace("-", "_")
         value = str(value).strip()
         problem = safe_memory_value(key, value)
@@ -891,11 +924,12 @@ class ToolBox:
             ),
             tool(
                 "remember",
-                "Save a lasting fact about the user in long-term memory, e.g. "
-                "key='destination_city', value='Mechelen'. Use it whenever the user "
-                "tells something about themselves.",
-                {"key": s, "value": s},
-                ["key", "value"],
+                "Save lasting facts about the user in long-term memory. Put ALL the "
+                "facts of the message in one call.",
+                {"facts": {"type": "object", "description":
+                           "fact name -> value, e.g. {'nationality': 'Spanish', "
+                           "'destination_city': 'Mechelen'}"}},
+                ["facts"],
             ),
             tool(
                 "forget",
