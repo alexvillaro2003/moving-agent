@@ -2,9 +2,11 @@
 
 Tested target: Lenovo laptop, GeForce RTX 4060 (8 GB), Intel i7 13th gen, 16 GB RAM,
 Windows. With 8 GB of video memory even a 7–8B model fits completely on the GPU.
-Our measurements (`results/gpu/model_comparison.md`): **qwen2.5:3b is still the best
-choice** — 37/37 end-to-end cases, ~5 s per answer — ahead of qwen3:8b (34/37) and
-qwen2.5:7b (32/37). See README, "On a GPU laptop".
+On single questions qwen2.5:3b scored best (`results/gpu/model_comparison.md`), but in
+longer real conversations it invented places and lost the thread, while **qwen3:8b**
+stayed grounded (`results/gpu/conversation_check.md`). With two small fixes qwen3:8b
+scores 43/44 end to end, so it is the default on this laptop (~10 s per answer).
+See README, "On a GPU laptop".
 
 ## 1. Install (once, ~20 min, mostly downloads)
 
@@ -27,11 +29,11 @@ qwen2.5:7b (32/37). See README, "On a GPU laptop".
 ## 2. Check that the GPU is used
 
 ```powershell
-ollama run qwen2.5:3b "hi"
+ollama run qwen3:8b "hi"
 ollama ps
 ```
 
-The `PROCESSOR` column must say **100% GPU** (qwen2.5:3b: ~2.5 GB; qwen2.5:7b: 4.8 GB). If it says CPU or a split like
+The `PROCESSOR` column must say **100% GPU** (qwen3:8b and qwen2.5:7b fit completely in 8 GB). If it says CPU or a split like
 `40%/60% CPU/GPU`: update the driver, close other programs that use the GPU
 (games, browsers with many tabs), and **plug the laptop in** — on battery a laptop
 GPU runs much slower.
@@ -43,10 +45,10 @@ python compare_models.py
 ```
 
 It pulls missing models, checks the GPU share, and runs the benchmark, the scope
-classifier test and the full 37-case evaluation for each model. The summary goes
+classifier test and the full 44-case evaluation for each model. The summary goes
 to `results/model_comparison.md`. Pick the model with the best end-to-end score
 that answers fast enough and put it first in `PREFERRED_MODELS` in `config.py`
-(today: `qwen2.5:3b`). Move the results to `results/gpu/` so they do not replace
+(today: `qwen3:8b`, see `results/gpu/conversation_check.md` for why). Move the results to `results/gpu/` so they do not replace
 the CPU results in `results/`.
 
 Quick version (skips the long evaluation): `python compare_models.py --quick`.
@@ -57,8 +59,8 @@ Quick version (skips the long evaluation): `python compare_models.py --quick`.
 python -m streamlit run app.py
 ```
 
-The app picks the first installed model from `PREFERRED_MODELS` (`qwen2.5:3b`)
-and loads it while the page opens. The model can be changed
+The app picks the first installed model from `PREFERRED_MODELS` (`qwen3:8b`, then
+`qwen2.5:3b`) and loads it while the page opens. The model can be changed
 in the sidebar.
 
 ## Troubleshooting
@@ -68,4 +70,5 @@ in the sidebar.
 | `streamlit` is not recognised | use `python -m streamlit run app.py` |
 | "could not reach Ollama" | open the Ollama app (tray icon) or run `ollama serve` |
 | Very slow answers | `ollama ps`: the model must be 100% GPU; plug the laptop in |
+| A place question takes 20 to 50 s | new OpenStreetMap or web searches; ask the demo questions once beforehand (cached for 7 days) |
 | Web search returns nothing | the free search engine limits requests: wait a minute; answers are cached for 7 days, so ask the demo questions once beforehand |

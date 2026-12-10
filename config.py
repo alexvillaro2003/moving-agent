@@ -11,12 +11,13 @@ MEMORY_DB = DATA_DIR / "memory.db"
 DATA_DIR.mkdir(exist_ok=True)
 CACHE_DIR.mkdir(exist_ok=True)
 
-# Model chosen after running benchmark.py, evaluate.py and compare_models.py
-# (see README, "Model choice"): qwen2.5:3b won on both laptops, also against
-# qwen2.5:7b and qwen3:8b on an RTX 4060. The first installed one is used;
-# NEWCOMER_MODEL=... forces a model.
-PREFERRED_MODELS = ["qwen2.5:3b", "qwen2.5:7b"]
-DEFAULT_MODEL = os.getenv("NEWCOMER_MODEL", "qwen2.5:3b")
+# Model choice (see results/gpu/): on single questions qwen2.5:3b won, but in
+# longer real chats it invented places and lost the thread, while qwen3:8b
+# stayed grounded (results/gpu/conversation_check.md) and scores 43/44 on
+# evaluate.py. The first installed one is used, so a CPU-only laptop without
+# qwen3:8b still gets the fast 3B model; NEWCOMER_MODEL=... forces a model.
+PREFERRED_MODELS = ["qwen3:8b", "qwen2.5:3b", "qwen2.5:7b"]
+DEFAULT_MODEL = os.getenv("NEWCOMER_MODEL", "qwen3:8b")
 
 
 def pick_model(installed: list) -> str:

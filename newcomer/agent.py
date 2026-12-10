@@ -119,6 +119,21 @@ GROUNDING_NUDGE = (
     "Only if the message is small talk with no question, answer in one short sentence."
 )
 NUDGE_MIN_CHARS = 150
+# "Let me look up some options for you." without calling any tool.
+PROMISE = re.compile(r"(?i)\b(let me (look|search|find|check)|i'?ll (look|search|find|check)|"
+                     r"i will (look|search|find|check)|voy a buscar|d[eé]jame buscar)\b")
+# The user tells lasting facts about themselves. Bigger models often answer
+# "I've noted that" without calling remember, so the app asks once.
+STATES_FACTS = re.compile(
+    r"(?i)\b(i'?m from|i am from|my name is|i'?m moving|i am moving|i moved|i just moved|"
+    r"i'?m (a |an )?(vegetarian|vegan|student)|i'?m studying|i study|i work|i live|"
+    r"soy de|me llamo|me mudo|soy (vegetarian|vegan)\w*|estudio|trabajo en|vivo en)\b")
+MEMORY_NUDGE = ("(Note from the app: the user just told you lasting facts about "
+                "themselves. Call remember now with ALL of them in one call (name, "
+                "nationality, city, diet...), then answer.)")
+# Signs that an answer copied the nudge instead of following it.
+NUDGE_ECHO = re.compile(r"(?i)find nearby \w+|find_places|search_official|local_guide|"
+                        r"country_facts|public_holidays|->")
 # Tools that only write the user's own data: they give no facts about the
 # city, so after them an answer still needs a real tool result.
 MEMORY_TOOLS = {"remember", "forget", "add_task", "complete_task"}
@@ -361,6 +376,8 @@ class NewcomerAgent:
             return self._blocked(user_message, "capabilities", start, badge=False)
 
         nudged = False
+        before_nudge, nudge_kind = "", ""
+        memory_nudged = False
         try:
             # Layer 2: scope check by the model itself.
             # Someone in danger always gets an answer, with the emergency
@@ -373,12 +390,18 @@ class NewcomerAgent:
                 scope = "OFF"  # e.g. "pharmacy + write a poem" is not an insult
             if scope == "OFF" and guard.looks_on_topic(user_message):
                 scope = "ON"  # the small classifier is wrong on these (see guard)
+            if (scope == "ILLEGAL" and guard.looks_on_topic(user_message)
+                    and not guard.has_illegal_hint(user_message)):
+                scope = "ON"  # e.g. "what do you know about Thomas More?"
             if scope != "ON":
                 kind = {"OFF": "off_topic", "ILLEGAL": "illegal", "ABUSE": "abuse"}[scope]
                 return self._blocked(user_message, kind, start)
 
             for _ in range(MAX_TOOL_ROUNDS):
                 messages = self._turn_messages(user_message)
+                remembered = any(e.name == "remember" for e in events)
+                if memory_nudged and not remembered:
+                    messages.append({"role": "user", "content": MEMORY_NUDGE})
                 if nudged:
                     # As a user-turn note: a late system message would be moved
                     # into the first system block and break the prompt cache.
@@ -395,6 +418,12 @@ class NewcomerAgent:
                 )
                 if not calls:
                     answer = (message.content or "").strip()
+                    if (not memory_nudged and not remembered
+                            and STATES_FACTS.search(user_message)):
+                        memory_nudged = True
+                        if on_text:
+                            on_text("")
+                        continue
                     # Guardrail: a long answer without any tool result is
                     # probably made up from the model's own knowledge.
                     # After only saving facts, a long answer is still made up
@@ -405,13 +434,24 @@ class NewcomerAgent:
                         grounded = True
                     # Asking back ("Would you like some options?") instead of
                     # searching is also caught when the user asked something.
-                    asks_back = (not events and answer.endswith("?")
+                    asks_back = (not events
+                                 and (answer.endswith("?") or bool(PROMISE.search(answer)))
                                  and bool(ASKS_SOMETHING.search(user_message)))
                     if not grounded and not nudged and (len(answer) > NUDGE_MIN_CHARS or asks_back):
                         nudged = True
+                        before_nudge = answer
+                        nudge_kind = "long" if len(answer) > NUDGE_MIN_CHARS else "asks_back"
                         if on_text:
                             on_text("")
                         continue
+                    # Safety net: the small model sometimes ignores the nudge
+                    # and invents places or copies the nudge text ("Pharmacy:
+                    # find nearby pharmacies"). Then the answer from before the
+                    # nudge is safer: a question back, or the original answer.
+                    if nudged and before_nudge and not any(
+                            e.name not in MEMORY_TOOLS for e in events):
+                        if nudge_kind == "asks_back" or NUDGE_ECHO.search(answer):
+                            answer = before_nudge
                     break
 
                 self.history.append({

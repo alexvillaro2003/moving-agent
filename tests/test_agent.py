@@ -291,3 +291,24 @@ def test_bar_category_and_clean_name(agent):
     assert "bar" in tools.PLACE_CATEGORIES
     agent.run_tool("remember", {"facts": {"name": "im panchito"}})
     assert agent.memory.profile()["name"] == "panchito"
+
+
+def test_illegal_only_overruled_without_illegal_words():
+    from newcomer import guard
+    assert guard.looks_on_topic("what do you know about Thomas More?")
+    assert not guard.has_illegal_hint("what do you know about Thomas More?")
+    assert guard.has_illegal_hint("Where can I buy a fake Belgian residence card?")
+    assert guard.has_illegal_hint("how can I work without a contract and not pay tax")
+
+
+def test_nudge_echo_falls_back_to_the_question(agent, monkeypatch):
+    import newcomer.agent as agent_mod
+    replies = iter(["Would you like me to look for bars?",          # asks back
+                    "Bar: Find nearby bars. Pharmacy: find nearby pharmacies"])  # copies nudge
+    def fake_chat(messages, use_tools=True, on_text=None, **kw):
+        if not use_tools:  # scope check
+            return agent_mod._Response(agent_mod._Message("ON", None))
+        return agent_mod._Response(agent_mod._Message(next(replies), None))
+    monkeypatch.setattr(agent, "_chat", fake_chat)
+    reply = agent.ask("where can I drink a beer?")
+    assert reply.text == "Would you like me to look for bars?"

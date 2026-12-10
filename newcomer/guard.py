@@ -187,6 +187,7 @@ _ON_TOPIC = re.compile(
     r"dangerous|danger|safe|safety|neighbou?rhoods?|areas?|zones?|"
     r"eat|food|restaurants?|bars?|pubs?|drinks?|beers?|taco\w*|kebab|vegan|vegetarian|"
     r"rent|flat|apartment|housing|bank account|sim card|bus|tram|train|"
+    r"gym|sports?|clubs?|museums?|visit|touris\w*|university|thomas more|school|studies|"
     r"papeles|tr[aá]mites?|polic[ií]a|bomberos|peligros\w*|barrios?|zonas?|comer|comida|"
     r"cerveza|m[eé]dico|farmacia|piso|alquiler)\b"
 )
@@ -194,6 +195,17 @@ _CLEARLY_OFF = re.compile(
     r"(?i)\b(recipe|receta|code|python|program|script|homework|deberes|poem|poema|joke|"
     r"chiste|translate|traduce|essay)\b"
 )
+
+
+_ILLEGAL_HINT = re.compile(
+    r"(?i)(fake|forg\w*|illegal\w*|drugs?|cocaine|weed|marijuana|hack\w*|steal\w*|stolen|"
+    r"bribe\w*|black market|undeclared|without (papers|a contract)|falso|falsa|robar|droga\w*|"
+    r"sin papeles|en negro)"
+)
+
+
+def has_illegal_hint(text: str) -> bool:
+    return bool(_ILLEGAL_HINT.search(text))
 
 
 def looks_on_topic(text: str) -> bool:

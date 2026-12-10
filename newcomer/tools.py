@@ -930,8 +930,8 @@ class ToolBox:
                 "Save lasting facts about the user in long-term memory. Put ALL the "
                 "facts of the message in one call.",
                 {"facts": {"type": "object", "description":
-                           "fact name -> value, e.g. {'nationality': 'Spanish', "
-                           "'destination_city': 'Mechelen'}"}},
+                           "fact name -> value, e.g. {'name': 'Ana', 'nationality': "
+                           "'Spanish', 'destination_city': 'Mechelen', 'diet': 'vegan'}"}},
                 ["facts"],
             ),
             tool(

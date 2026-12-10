@@ -40,7 +40,7 @@ user ──►    │ role + rules + today's date + MEMORY (profile, open tasks,
             └─────────────────────────────────────────────────────────────┘
                          │
                          ▼
-               Ollama model (qwen2.5:3b) ──tool call──► ToolBox ──► public APIs
+               Ollama model (qwen3:8b) ────tool call──► ToolBox ──► public APIs
                          ▲                                  │        (cached on disk)
                          └────────── tool result ───────────┘
                          │  (repeat, max 5 rounds)
@@ -65,7 +65,7 @@ user ──►    │ role + rules + today's date + MEMORY (profile, open tasks,
 
 The app **streams** the answer (it appears word by word while the model writes)
 and picks the best installed model by itself (`PREFERRED_MODELS` in `config.py`:
-`qwen2.5:7b` on a GPU laptop, `qwen2.5:3b` otherwise), loading it while the page opens.
+`qwen3:8b` on a GPU laptop, `qwen2.5:3b` otherwise), loading it while the page opens.
 
 ## Context, knowledge and memory
 
@@ -118,7 +118,7 @@ ran every test on each model (`results/gpu/`):
 |---|---|---|---|---|---|
 | qwen2.5:7b | 8/10 | 24/24 | 32/37 | 8.4 s | 37 |
 | qwen3:8b (thinking off) | 10/10 | 24/24 | 34/37 | 8.9 s | 35 |
-| **qwen2.5:3b** (chosen) | **10/10** | 21/24 | **37/37** | **5.5 s** | **71** |
+| **qwen2.5:3b** (chosen at first) | **10/10** | 21/24 | **37/37** | **5.5 s** | **71** |
 
 **It was not.** The bigger models are better *classifiers* (24/24 labels right), but
 worse *agents*: they more often answered without the tool that was needed (no
@@ -130,6 +130,30 @@ a different model reacts differently to the same wording. So the model the syste
 is tuned and evaluated for wins, and on this GPU it is also the fastest: ~0.5 s to
 pick a tool, ~5 s per full answer (vs ~30 s on a CPU-only laptop). qwen3:8b, with
 34/37 *without* any tuning for it, would be the first candidate to tune next.
+
+### Then we tested real conversations, and switched to qwen3:8b
+
+The 37 cases send one or two messages each. When we used the app for longer chats
+with vague replies ("ok", "yes please", "vale, gracias"), qwen2.5:3b broke down: it
+invented places, copied its own earlier answers and stopped calling tools. We replayed
+the same three conversations (39 user turns) with each model, see
+`results/gpu/conversation_check.md`:
+
+| Model | Turns answered from a real tool | Invented places |
+|---|---|---|
+| qwen2.5:3b | 12/39 | many |
+| qwen2.5:7b | 21/39 | some |
+| **qwen3:8b** (chosen on the GPU laptop) | **27/39** | none seen |
+
+qwen3:8b needed two small fixes: it said "I've noted that" without calling `remember`,
+and it promised "let me look up some options" without searching. The app now catches
+both. With them it scores **43/44** on the extended evaluation
+(`results/gpu/evaluation_qwen3_8b.md`), so it is the default on the GPU laptop. The
+price is speed: ~10 s per answer, up to ~50 s when it chains several searches. On a
+CPU-only laptop qwen2.5:3b stays the right choice (an 8B model would take minutes per
+answer), and `PREFERRED_MODELS` falls back to it when qwen3:8b is not installed.
+Lesson learned: a test suite of single messages was not enough; long conversations
+are a different test.
 
 What we learned from testing small models, and how we compensated:
 

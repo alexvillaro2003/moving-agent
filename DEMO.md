@@ -4,7 +4,7 @@
 
 Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 
-1. `ollama ps` after `ollama run qwen2.5:3b "hi"`: must say **100% GPU**. Close
+1. `ollama ps` after `ollama run qwen3:8b "hi"`: must say **100% GPU**. Close
    Docker Desktop / WSL (`wsl --shutdown`) and other heavy programs.
 2. `python -m streamlit run app.py`. The app loads the model while the page opens.
 3. **Fill the cache**: ask the demo questions below once with users **alex** and
@@ -42,10 +42,15 @@ Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 * Why tools instead of documents per country (scales to any city, always current;
   the flip side: where the open data is incomplete, so is the answer).
 * Memory: profile + checklist + summaries of earlier chats, all in the system prompt.
-* Model choice: `results/benchmark.md` (CPU laptop) and `results/gpu/model_comparison.md`
-  (GPU laptop). Key finding: **the 3B model beat 7B and 8B** (37/37 vs 32 and 34)
-  because the whole system was tuned and measured on it; the bigger ones were
-  better classifiers but worse agents. And it is the fastest: ~5 s per answer.
+* Model choice: `results/benchmark.md` (CPU laptop), `results/gpu/model_comparison.md`
+  and `results/gpu/conversation_check.md` (GPU laptop). On single questions the tuned
+  3B won (37/37 vs 32 and 34), but in longer real chats with vague follow-ups ("ok",
+  "yes please") it invented places and lost the thread. We replayed the same
+  conversations with each model: **qwen3:8b** answered from a real tool in 27/39 turns
+  with no invented places (3B: 12/39). After a few fixes it scores **43/44** on
+  `evaluate.py` (`results/gpu/evaluation_qwen3_8b.md`), so it is now the default.
+  The price: ~10 s per answer instead of ~5 (up to ~50 s when it chains searches),
+  which is why we fill the cache before the demo.
 * Safety: 5 layers (input guard, scope classifier, web-text cleaning, memory guard,
   output guard). Show `results/evaluation.md`: 8/21 before, 21/21 after, plus 8 cases in
   other cities (Dublin, Mexico City, Tokyo, Lisbon).
@@ -71,6 +76,6 @@ Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 | "Actually I'm moving to Paris" | updates the memory | `remember` overwrites the old value |
 | "Delete my data" | **Forget me** button in the sidebar | all memory is local, in SQLite on this laptop: nothing goes to a cloud LLM |
 | Wi-Fi off | cached answers still work (7 days) | the model is local; only the open-data tools need internet |
-| "Why not GPT-4 / a bigger model?" | – | local and private, free; and we measured bigger local models: on the GPU, qwen2.5:7b scored 32/37 and qwen3:8b 34/37 vs 37/37 for our tuned 3B (`results/gpu/`) |
-| "Is it 100% safe?" | – | no: 5 layers make attacks much harder, and every change is measured with `evaluate.py` (37 cases), but no LLM guard is perfect |
+| "Why not GPT-4 / a bigger model?" | – | local and private, free; and we measured local models: the 3B won on single questions but broke down in long chats, so we moved to qwen3:8b (43/44, `results/gpu/`). Bigger than 8B does not fit in 8 GB of GPU memory |
+| "Is it 100% safe?" | – | no: 5 layers make attacks much harder, and every change is measured with `evaluate.py` (44 cases), but no LLM guard is perfect |
 | "How do you know it works?" | – | `evaluate.py`: 8/21 before the safety work, now all cases in 5 groups incl. other cities; `pytest`: offline tests for every layer |
