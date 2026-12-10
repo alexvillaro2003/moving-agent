@@ -65,6 +65,15 @@ def _fetch(method: str, url: str, params=None, data=None, as_json=True):
         if stale is not None:
             return stale
         raise FetchError(f"Could not reach {url}: {exc}") from exc
+    # Overpass answers "200 OK" with no elements and a remark when it is
+    # overloaded or times out: that is a failure, and must not be cached
+    # (or the empty answer would be served for a week).
+    remark = body.get("remark", "") if isinstance(body, dict) else ""
+    if "error" in remark.lower() or "timed out" in remark.lower():
+        stale = _read_cache(key, allow_stale=True)
+        if stale is not None:
+            return stale
+        raise FetchError(f"{url} is overloaded: {remark[:120]}")
     _write_cache(key, body)
     return body
 

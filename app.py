@@ -8,7 +8,7 @@ import ollama
 import streamlit as st
 from streamlit_folium import st_folium
 
-from config import DEFAULT_MODEL, OLLAMA_HOST
+from config import OLLAMA_HOST, pick_model
 from newcomer.agent import NewcomerAgent
 
 st.set_page_config(page_title="Newcomer - moving abroad assistant", page_icon="🧳", layout="wide")
@@ -19,15 +19,24 @@ def installed_models() -> list:
         models = [m.model for m in ollama.Client(host=OLLAMA_HOST).list().models]
     except Exception:
         models = []
-    if DEFAULT_MODEL not in models:
-        models.insert(0, DEFAULT_MODEL)
-    return models
+    best = pick_model(models)
+    if best not in models:
+        models.insert(0, best)
+    return models, best
 
 
 def get_agent(model: str, user: str) -> NewcomerAgent:
     agent = st.session_state.get("agent")
     if agent is None or agent.model != model or agent.memory.user_id != user:
         agent = NewcomerAgent(model=model, user_id=user)
+        # Load the model and process the long system prompt + tool schemas
+        # once now, so the first real question is fast.
+        with st.spinner(f"Loading {model}..."):
+            try:
+                agent._chat(agent.base_messages() + [{"role": "user", "content": "hi"}],
+                            num_predict=1)
+            except Exception:
+                pass  # the first question will show the error
         st.session_state.agent = agent
         st.session_state.chat = []
         st.session_state.places = []
@@ -38,8 +47,8 @@ def get_agent(model: str, user: str) -> NewcomerAgent:
 with st.sidebar:
     st.title("🧳 Newcomer")
     st.caption("Your local AI assistant for moving to a new city abroad. Runs fully on Ollama.")
-    models = installed_models()
-    model = st.selectbox("Model", models, index=models.index(DEFAULT_MODEL))
+    models, best = installed_models()
+    model = st.selectbox("Model", models, index=models.index(best))
     user = st.text_input("User", value="alex").strip() or "default"
     agent = get_agent(model, user)
 
@@ -100,6 +109,8 @@ with chat_col:
     for turn in st.session_state.chat:
         with st.chat_message(turn["role"]):
             st.markdown(turn["content"])
+            if turn.get("blocked"):
+                st.caption(f"🛡️ Answered by the safety filter ({turn['blocked']})")
             for event in turn.get("tools", []):
                 with st.expander(f"🔧 {event.name} ({event.seconds:.1f}s)"):
                     st.code(f"{event.arguments}\n\n{event.result}", language="text")
@@ -116,10 +127,18 @@ with chat_col:
                 status.update(label=f"Using {event.name}...")
                 status.write(f"🔧 {event.name}({event.arguments})")
 
-            reply = agent.ask(prompt, on_tool=on_tool)
+            answer_box = st.empty()
+
+            def on_text(text):
+                if text:
+                    status.update(label="Writing...")
+                answer_box.markdown(text + (" ▌" if text else ""))
+
+            reply = agent.ask(prompt, on_tool=on_tool, on_text=on_text)
             status.update(label=f"Done in {reply.seconds:.0f}s", state="complete")
         st.session_state.chat.append(
-            {"role": "assistant", "content": reply.text, "tools": reply.tool_events}
+            {"role": "assistant", "content": reply.text, "tools": reply.tool_events,
+             "blocked": reply.blocked}
         )
         if agent.toolbox.last_places:
             st.session_state.places = agent.toolbox.last_places

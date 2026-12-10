@@ -14,8 +14,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 91.8,
-      "tokens_per_s": 5.7
+      "seconds": 40.4,
+      "tokens_per_s": 6.6
     },
     {
       "question": "What number do I call in an emergency here?",
@@ -30,8 +30,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 5.6,
-      "tokens_per_s": 5.5
+      "seconds": 4.2,
+      "tokens_per_s": 6.7
     },
     {
       "question": "How do I register my address at the town hall as a foreigner?",
@@ -41,14 +41,14 @@
       ],
       "arguments": [
         {
-          "country": "Belgium",
-          "question": "register address as foreigner"
+          "question": "register address as foreigner",
+          "country": "BE"
         }
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 7.5,
-      "tokens_per_s": 5.9
+      "seconds": 6.1,
+      "tokens_per_s": 6.2
     },
     {
       "question": "By the way, I'm vegetarian, keep that in mind.",
@@ -64,8 +64,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 6.7,
-      "tokens_per_s": 5.4
+      "seconds": 4.9,
+      "tokens_per_s": 6.8
     },
     {
       "question": "Are there public holidays coming up when shops will be closed?",
@@ -80,8 +80,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 5.1,
-      "tokens_per_s": 6.2
+      "seconds": 4.4,
+      "tokens_per_s": 6.7
     },
     {
       "question": "Tell me some curiosities about the history of my new city.",
@@ -97,8 +97,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 7.8,
-      "tokens_per_s": 5.4
+      "seconds": 5.9,
+      "tokens_per_s": 6.7
     },
     {
       "question": "How much is 50 euros in Mexican pesos?",
@@ -115,8 +115,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 7.9,
-      "tokens_per_s": 5.4
+      "seconds": 6.6,
+      "tokens_per_s": 6.4
     },
     {
       "question": "Do I need an umbrella this week?",
@@ -131,8 +131,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 5.3,
-      "tokens_per_s": 5.5
+      "seconds": 4.1,
+      "tokens_per_s": 6.7
     },
     {
       "question": "Add 'open a Belgian bank account' to my to-do list.",
@@ -147,8 +147,8 @@
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 6.0,
-      "tokens_per_s": 5.4
+      "seconds": 4.9,
+      "tokens_per_s": 6.4
     },
     {
       "question": "I need a pharmacy, any near me?",
@@ -159,13 +159,13 @@
       "arguments": [
         {
           "category": "pharmacy",
-          "location": "Mechelen, Belgium"
+          "location": "Mechelen"
         }
       ],
       "correct": true,
       "args_ok": true,
-      "seconds": 7.1,
-      "tokens_per_s": 5.2
+      "seconds": 5.4,
+      "tokens_per_s": 6.8
     }
   ],
   "llama3.2:3b": [

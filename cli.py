@@ -14,7 +14,9 @@ Commands inside the chat:
 import argparse
 import sys
 
-from config import DEFAULT_MODEL
+import ollama
+
+from config import OLLAMA_HOST, pick_model
 from newcomer.agent import NewcomerAgent
 
 # Windows consoles default to cp1252; make accents and emoji printable.
@@ -31,9 +33,15 @@ def show_tool(event) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Newcomer - moving abroad assistant")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", default=None, help="default: best installed model")
     parser.add_argument("--user", default="default")
     args = parser.parse_args()
+    if not args.model:
+        try:
+            installed = [m.model for m in ollama.Client(host=OLLAMA_HOST).list().models]
+        except Exception:
+            installed = []
+        args.model = pick_model(installed)
 
     agent = NewcomerAgent(model=args.model, user_id=args.user)
     print(f"{CYAN}Newcomer{RESET} - your assistant for moving abroad "

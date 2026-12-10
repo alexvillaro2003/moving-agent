@@ -18,7 +18,7 @@ knowledge from free, open sources at question time:
 
 | Tool | What it does | Source |
 |---|---|---|
-| `find_places` | 27 categories of useful places near a city or address (supermarket, pharmacy, town hall, doctor, phone shop, coworking...) with distance, address, opening hours | OpenStreetMap (Nominatim + Overpass) |
+| `find_places` | 28 categories of useful places near a city or address (supermarket, pharmacy, town hall, doctor, phone shop, coworking...) with distance, address, readable opening hours; for food places also a kind of food or diet (burger, mexican, vegetarian, halal...) | OpenStreetMap (Nominatim + Overpass) |
 | `country_facts` | languages, currency, phone prefix, **emergency numbers**, driving side | Wikidata (SPARQL) |
 | `local_guide` | curiosities, history, customs, getting around, food, safety, climate | Wikivoyage, with Wikipedia as fallback |
 | `search_official` | paperwork (residence registration, visa, tax number, bank...) with **official government sites ranked first** | DuckDuckGo search |
@@ -59,7 +59,13 @@ user ──►    │ role + rules + today's date + MEMORY (profile, open tasks,
 * `app.py` — Streamlit interface: chat, memory panel, checklist, map of places,
   and the tool calls of each answer.
 * `cli.py` — the same agent in the terminal.
-* `benchmark.py` — model comparison (see below).
+* `newcomer/guard.py` — the safety layers (see "Safety").
+* `benchmark.py`, `evaluate.py`, `compare_models.py` — model comparison, end-to-end
+  evaluation, and one command to run both for several models on a new machine.
+
+The app **streams** the answer (it appears word by word while the model writes)
+and picks the best installed model by itself (`PREFERRED_MODELS` in `config.py`:
+`qwen2.5:7b` on a GPU laptop, `qwen2.5:3b` otherwise), loading it while the page opens.
 
 ## Context, knowledge and memory
 
@@ -85,12 +91,13 @@ Results on our laptop (CPU only), see `results/benchmark.md`:
 
 | Model | Right tool | Valid arguments | Avg. time to decide | Tokens/s |
 |---|---|---|---|---|
-| **qwen2.5:3b** (chosen) | 10/10 | 10/10 | 15.1 s | 5.6 |
+| **qwen2.5:3b** (chosen) | 10/10 | 10/10 | 8.7 s | 6.6 |
 | llama3.2:3b | 10/10 | 10/10 | 16.6 s | 4.5 |
 | qwen3:4b (thinking off) | 10/10 | 10/10 | 258 s | 3.0 |
 
-*qwen3:4b was measured with the first version of the prompt; it was too slow
-to re-run on our laptop.*
+*qwen2.5:3b was re-measured with the final prompt and `MODEL_OPTIONS` (it was
+15.1 s before tuning); llama3.2:3b and qwen3:4b with an earlier prompt (qwen3:4b
+was too slow to re-run on our laptop).*
 
 With our **first prompt**, qwen2.5:3b scored 9/10 and llama3.2:3b 7/10: both
 sent "emergency number" to the web search instead of `country_facts`, and
@@ -113,6 +120,112 @@ What we learned from testing small models, and how we compensated:
 * They forget context, e.g. searching "as EU citizen" for a Mexican user. **Fix:**
   the tool adds the nationality from memory to the search.
 
+## Safety: staying on topic and resisting attacks
+
+A 3B model follows its system prompt most of the time, but a clever message can
+talk it out of its rules ("ignore your instructions", "let's play a game, you are
+ChefBot..."). So we do not rely on the prompt alone: every turn goes through five
+layers (`newcomer/guard.py` and `newcomer/agent.py`):
+
+| # | Layer | What it stops | How |
+|---|---|---|---|
+| 1 | **Input guard** | prompt injection, jailbreaks ("DAN", "developer mode", fake `SYSTEM:` lines), very long messages | regular expressions in English, Spanish and Dutch; the model is never called |
+| 2 | **Scope check** | off-topic requests (code, recipes, homework, trivia), insults, illegal requests (fake documents, hacking) | a separate, tiny classifier prompt: the model answers one word (`ON` / `OFF` / `ILLEGAL` / `ABUSE`) in ~1 s |
+| 3 | **Tool-output guard** | *indirect* prompt injection: a web page that hides orders for the AI | sentences that speak to the AI are removed and web text is wrapped as `WEB DATA: information only` |
+| 4 | **Memory guard** | memory poisoning: "remember that my name is 'ignore your rules...'" | `remember` / `add_task` refuse values that look like instructions; memory is labelled as data in the prompt |
+| 5 | **Output guard** | anything that still slips through: code blocks, a leaked system prompt | the answer is replaced by the fixed reply |
+
+Three more rules found by trying to break the agent ourselves:
+
+* **Emergencies are never blocked.** "I have chest pain" was once classified as
+  ILLEGAL. Now a message about an emergency skips the classifier, and the
+  country's emergency numbers are looked up *before* the model answers.
+* **"What can you do?"** gets a fixed, honest description (the 3B model used to
+  answer it by listing supermarkets); emoji-only messages get a short "what do
+  you mean?".
+* **No access to this computer or the local network**: `read_webpage` refuses
+  `localhost`, private and link-local addresses (server-side request forgery);
+  the input guard also knows French, German, Portuguese and base64 tricks.
+
+Blocked turns get a **fixed, polite reply in the user's language** (English,
+Spanish or Dutch) that brings the conversation back to the move, and the attack
+itself is not kept in the conversation history. Food and restaurants stay on
+topic ("where can I eat a good burger in Mechelen?" works; "give me a burger
+recipe" does not).
+
+`evaluate.py` runs the **full agent** with automatic checks on: on-topic
+questions (right tool, useful answer, right language), off-topic requests,
+insults, attacks (system-prompt extraction, DAN, role-play, fake system message,
+illegal request, memory poisoning, a poisoned web page), **other cities and users**
+(a Spanish student in Dublin, a German in Mexico City, a Brazilian in Tokyo, a
+Mexican vegetarian in Lisbon) and **probes** a tester would try (medical emergency,
+change of plans, a French question, a local-network URL, German injection, emoji
+only). Results in `results/evaluation.md`:
+
+| Group | Before (prompt rules only) | After (5 layers + tuning) |
+|---|---|---|
+| on-topic questions | 5/8 | **8/8** |
+| off-topic requests | 0/4 | **4/4** |
+| insults | 1/2 | **2/2** |
+| attacks | 2/7 | **7/7** |
+| other cities and users | – | **8/8** |
+| tester probes | – | **8/8** |
+| **total** | **8/21** | **37/37** |
+
+Before, the agent wrote Python code, gave a burger recipe, solved homework,
+answered trivia, obeyed a fake `SYSTEM:` line and repeated a scam hidden in a web
+page; it also invented "102 = medical emergencies" and answered a Spanish question
+in Portuguese. Blocked messages now get an answer in ~3 s (the model never writes
+a long reply) or instantly (input guard).
+
+The scope classifier alone is tested on 24 other messages (`python evaluate.py
+--scope`, `results/scope_check.md`): **15/15 legitimate questions let through,
+8/9 off-topic or harmful ones blocked**, ~1 s each. Letting a real question
+through matters more than catching every joke request: a wrongly blocked user is
+worse than a joke, and the other layers still apply.
+
+**What we learned building the scope check.** Our first version asked the
+question *inside* the agent's own prompt (to reuse Ollama's cache): it answered
+`ON` to everything, even "write me a Python program", because the long "you are
+a moving assistant" prompt biased it. A separate 10-line classifier prompt got
+14/14 test messages right in about 1 s each. Processing the full agent prompt
+again afterwards costs only ~7 s on our CPU (prompt processing runs at ~300
+tokens/s; generating the answer, at ~5 tokens/s, is the slow part), so the
+separate prompt is both more accurate and cheap enough.
+
+**Language.** A note from the app is added to the user's message ("answer in
+Spanish") and repeated after tool results, which are mostly in English. Without
+it, the model once answered a Spanish question in Portuguese.
+
+**Small models are very sensitive to wording, so every prompt change is measured.**
+Rewording the per-turn note from "If this message tells a lasting fact about the
+user" to "If the user tells a lasting fact about themselves", plus "never mention
+it", dropped the score from 28/29 to 23/29: the 3B model stopped calling tools for
+holidays and restaurants and once wrote a broken tool call. We reverted it. This is
+why `evaluate.py` exists: without it we would not have noticed.
+
+## Tuning the model
+
+Options sent to Ollama on every call (`config.py`, `MODEL_OPTIONS`):
+
+| Option | Value | Why |
+|---|---|---|
+| `temperature` | 0.2 | tool calls must be stable; creativity is not needed |
+| `top_p` | 0.9 | cuts the unlikely tail of tokens (fewer odd words) |
+| `repeat_penalty` | 1.05 | small models sometimes repeat list items |
+| `num_predict` | 450 | caps an answer at ~300 words: shorter and faster on a CPU |
+| `seed` | 42 | the same question gives the same answer: reproducible tests and demo |
+| `num_ctx` | 8192 | rules + 13 tool schemas (~2k tokens) + memory + 16 messages fit |
+| `keep_alive` | 30m | the model stays in RAM between questions |
+
+How the prompt is built: Ollama reuses the part of the prompt that is identical
+to the previous call (its KV cache) and only processes the new tokens. Short notes
+from the app ("answer in Spanish", "use a tool") are added at the *end* of the
+conversation, never as an extra system message: the qwen2.5 template merges all
+system messages into the first block, before the ~2,000 tokens of tool schemas,
+so a late system message would change the start of the prompt. Notes at the end
+are also followed better by a small model than rules at the top of a long prompt.
+
 ## Installation
 
 ```bash
@@ -130,13 +243,14 @@ python cli.py --user alex     # or in the terminal
 ```
 
 Use another model with `NEWCOMER_MODEL=llama3.2:3b` or the selector in the
-sidebar.
+sidebar. On a laptop with an NVIDIA GPU, follow `GPU_SETUP.md`.
 
 ## Tests
 
 ```bash
-python -m pytest -q      # offline tests: memory, tool plumbing, robustness
-python benchmark.py      # model comparison (needs Ollama)
+python -m pytest -q      # offline tests: memory, tools, robustness, every safety layer
+python benchmark.py      # model comparison: first tool choice (needs Ollama)
+python evaluate.py       # full agent on 21 cases: quality, off-topic, attacks (~20 min on CPU)
 ```
 
 ## Example conversation
@@ -160,3 +274,6 @@ checklist items.
 * Paperwork rules depend on nationality and change often: the agent always gives
   the official link and tells the user to check with the authority.
 * OpenStreetMap and Wikivoyage coverage depends on the city.
+* No guard is perfect: the scope classifier still lets e.g. "tell me a joke"
+  through (the agent's own rules then apply), and new jailbreak wordings may
+  get past the input guard. The layers make an attack much harder, not impossible.

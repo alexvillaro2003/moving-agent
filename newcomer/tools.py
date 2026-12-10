@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 
 from newcomer.http import FetchError, cached_call, get_json, get_text, post_json
 from newcomer.memory import Memory
+from newcomer.guard import safe_memory_value
 
 # ---------------------------------------------------------------------------
 # Geocoding
@@ -88,11 +89,58 @@ PLACE_CATEGORIES = {
     "park": (['["leisure"="park"]["name"]'], 2000),
     "cafe": (['["amenity"="cafe"]'], 1000),
     "restaurant": (['["amenity"="restaurant"]'], 1000),
+    "fast_food": (['["amenity"="fast_food"]'], 1000),
     "school": (['["amenity"~"^(school|kindergarten)$"]'], 2500),
     "university": (['["amenity"~"^(university|college)$"]'], 8000),
     "embassy": (['["office"="diplomatic"]', '["amenity"="embassy"]'], 20000),
     "language_school": (['["amenity"="language_school"]'], 8000),
 }
+
+def _is_public_host(host: str) -> bool:
+    """False for this computer and private networks (blocks requests like
+    'read http://localhost:11434', i.e. server-side request forgery)."""
+    import ipaddress
+    import socket
+    if not host or host.lower() in ("localhost",) or host.lower().endswith((".local", ".internal")):
+        return False
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except OSError:
+        return False
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%")[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return False
+    return True
+
+
+_DIET_WORDS = ("vegetarian", "vegan", "halal", "kosher", "gluten_free")
+
+
+def _cuisine_filters(cuisine: str) -> list:
+    """Overpass filters for food places of one kind (OpenStreetMap tags)."""
+    food = '["amenity"~"^(restaurant|fast_food|cafe)$"]'
+    if cuisine in _DIET_WORDS:
+        return [f'{food}["diet:{cuisine}"~"^(yes|only)$"]', f'{food}["cuisine"~"{cuisine}",i]']
+    return [f'{food}["cuisine"~"{cuisine}",i]']
+
+
+_DAYS = {"Mo": "Mon", "Tu": "Tue", "We": "Wed", "Th": "Thu", "Fr": "Fri", "Sa": "Sat", "Su": "Sun"}
+
+
+def _readable_hours(hours: str) -> str:
+    """'Mo-We,Fr 09:00-18:00; Su,PH off' -> 'Mon-Wed, Fri 09:00-18:00; Sun, public
+    holidays closed'. Small models misread the compact OpenStreetMap syntax."""
+    if not hours:
+        return ""
+    if hours.strip() == "24/7":
+        return "24 hours, every day"
+    text = re.sub(r"\b(Mo|Tu|We|Th|Fr|Sa|Su)\b", lambda m: _DAYS[m.group(1)], hours)
+    text = re.sub(r"\bPH\b", "public holidays", text)
+    text = re.sub(r"\b(off|closed)\b", "closed", text)
+    text = re.sub(r",(?=\S)", ", ", text)
+    return text.replace(";", " |")
+
 
 # Public Overpass servers are often busy, so several mirrors are tried.
 OVERPASS_URLS = [
@@ -158,8 +206,10 @@ WHERE {
  OPTIONAL { ?country wdt:P474 ?phone }
  OPTIONAL { ?country p:P2852 ?emSt. ?emSt ps:P2852 ?em.
             ?em rdfs:label ?emNum FILTER(lang(?emNum) = "en")
-            OPTIONAL { ?emSt pq:P366|pq:P642 ?use. ?use rdfs:label ?useLabel
-                       FILTER(lang(?useLabel) = "en") }
+            OPTIONAL { ?emSt pq:P366|pq:P642 ?use. ?use rdfs:label ?useName
+                       FILTER(lang(?useName) = "en")
+                       OPTIONAL { ?use schema:description ?useDesc FILTER(lang(?useDesc) = "en") }
+                       BIND(IF(BOUND(?useDesc), CONCAT(?useName, "||", ?useDesc), ?useName) AS ?useLabel) }
             BIND(IF(BOUND(?useLabel), CONCAT(?emNum, " = ", ?useLabel), ?emNum) AS ?emLabel) }
  OPTIONAL { ?country wdt:P1622 ?drive. ?drive rdfs:label ?driveLabel
             FILTER(lang(?driveLabel) = "en") }
@@ -184,6 +234,75 @@ def lookup_country(country: str) -> dict:
     if not rows:
         raise LookupError(f"No country found for '{country}'. Use its English name.")
     return {k: v["value"] for k, v in rows[0].items()}
+
+
+_EU_SPARQL = """
+SELECT ?iso ?eu WHERE {
+ { ?c rdfs:label "%(q)s"@en } UNION { ?c skos:altLabel "%(q)s"@en }
+ UNION { ?c wdt:P1549 "%(q)s"@en } UNION { ?c wdt:P297 "%(Q)s" }
+ ?c wdt:P297 ?iso.
+ BIND(EXISTS { ?c wdt:P463 ?org VALUES ?org { wd:Q458 wd:Q8932 } } AS ?eu)
+} LIMIT 1
+"""
+
+
+def _eu_status(nationality: str) -> str:
+    """'eu' (EU/EEA/Swiss), 'non-eu' or '' if unknown, from Wikidata.
+
+    Accepts a country name or a demonym ("Mexico", "Mexican", "ES"), so no
+    hand-written list of countries is needed.
+    """
+    name = re.sub(r"[^\w .'-]", "", nationality or "").strip()
+    if not name:
+        return ""
+    name = name.title() if name.islower() and len(name) > 3 else name
+    try:
+        data = get_json(
+            "https://query.wikidata.org/sparql",
+            params={"query": _EU_SPARQL % {"q": name, "Q": name.upper()}, "format": "json"},
+        )
+        rows = data.get("results", {}).get("bindings", [])
+    except Exception:
+        return ""
+    if not rows:
+        return ""
+    if rows[0]["iso"]["value"] == "CH" or rows[0]["eu"]["value"] in ("true", "1"):
+        return "eu"
+    return "non-eu"
+
+
+def _emergency_lines(raw: str) -> str:
+    """'112, 100 = fire, 101 = police, 100 = ambulance' -> one line per number.
+
+    Grouping avoids a small model mixing up which number belongs to which
+    service (it once turned a youth helpline into "medical emergencies")."""
+    uses = {}
+    for part in (p.strip() for p in raw.split(",") if p.strip()):
+        number, _, use = part.partition(" = ")
+        uses.setdefault(number.strip(), [])
+        if use:
+            name, _, desc = use.strip().partition("||")
+            # A proper name ("Awel") means nothing to the model: add Wikidata's
+            # description ("Belgian confidential support for children").
+            if desc and name[:1].isupper():
+                name = f"{name} ({desc})"
+            uses[number.strip()].append(name)
+    if not uses:
+        return "Emergency numbers: unknown"
+    general = [n for n, services in uses.items() if not services]
+    emergency_words = re.compile(r"(?i)police|fire|medical|ambulance|emergency|rescue|coast guard")
+    services = [n for n, sv in uses.items() if sv and emergency_words.search(" ".join(sv))]
+    others = [n for n in uses if n not in general and n not in services]
+    # The general number first: a small model tends to drop the last lines.
+    lines = ["Emergency numbers (mention ALL of them, exactly as written, in this order):"]
+    lines += [f"- {n}: general emergency number" for n in general]
+    lines += [f"- {n}: {', '.join(uses[n])}" for n in services]
+    if others:
+        lines.append("Other helplines (not emergency services):")
+        lines += [f"- {n}: {', '.join(uses[n])}" for n in others]
+    lines.append("For a specific emergency, give the number whose service matches it "
+                 "(medical -> medical services or the general number) and the general number.")
+    return "\n".join(lines)
 
 
 def _address(tags: dict) -> str:
@@ -264,6 +383,35 @@ def _is_official(url: str) -> bool:
     host = urlparse(url).netloc.lower()
     return any(hint in host for hint in OFFICIAL_HINTS)
 
+_STATUS_WORDS = {
+    "non-eu": ("non-eu", "third-country", "residence permit", "visa", "annex",
+               "more than 90 days", "student", "a card"),
+    "eu": ("eu citizen", "european union", "registration certificate", "eu national",
+           "eu/eea", "e card", "annex 19"),
+    "": ("register", "registration", "arriv", "documents", "passport"),
+}
+
+
+def _best_page(results: list, status: str):
+    """(url, text) of the page that best matches the user's situation."""
+    words = _STATUS_WORDS.get(status, ()) + _STATUS_WORDS[""]
+    best, best_score = None, float("-inf")
+    for rank, r in enumerate(results):
+        try:
+            text = html_to_text(get_text(r["href"]))
+        except Exception:
+            continue
+        if len(text) < 300:
+            continue
+        low = text[:6000].lower()
+        score = sum(low.count(w) for w in words)
+        score -= 3 * low.count("change of address")
+        score += 3 if _is_official(r["href"]) else 0
+        score -= rank  # search order is a weak relevance signal too
+        if score > best_score:
+            best, best_score = (r["href"], text), score
+    return best
+
 
 # ---------------------------------------------------------------------------
 # Wikivoyage / Wikipedia
@@ -332,24 +480,41 @@ class ToolBox:
         self.last_places = []
 
     # ----- places --------------------------------------------------------
-    def find_places(self, category: str, location: str, limit: int = 5) -> str:
+    def find_places(self, category: str, location: str, limit: int = 5, cuisine: str = "") -> str:
         category = category.strip().lower().replace(" ", "_")
         if category not in PLACE_CATEGORIES:
             return (
                 f"Unknown category '{category}'. Use one of: "
                 + ", ".join(PLACE_CATEGORIES)
             )
-        limit = max(1, min(int(limit or 5), 10))
+        # At least 3: the user gets a choice and the map is useful.
+        limit = max(3, min(int(limit or 5), 10))
         centre = geocode(location)
         filters, radius = PLACE_CATEGORIES[category]
         lat, lon = centre["lat"], centre["lon"]
+        cuisine = re.sub(r"[^a-z_ ]", "", str(cuisine or "").lower()).strip().replace(" ", "_")
+        note = ""
+        if cuisine and category in ("restaurant", "cafe", "fast_food"):
+            filters, radius = _cuisine_filters(cuisine), 3000
+        elif cuisine:
+            cuisine = ""
         body = "".join(
             f"nwr{f}(around:{radius},{lat},{lon});" for f in filters
         )
         try:
             elements = _overpass(f"[out:json][timeout:25];({body});out center 60;")
+            if cuisine and not any(e.get("tags", {}).get("name") for e in elements):
+                note = (f"(No place tagged '{cuisine}' in OpenStreetMap near here; "
+                        f"these are general {category} places. Say so to the user.)\n")
+                filters, radius = PLACE_CATEGORIES[category]
+                body = "".join(f"nwr{f}(around:{radius},{lat},{lon});" for f in filters)
+                elements = _overpass(f"[out:json][timeout:25];({body});out center 60;")
         except FetchError:
             elements = _nominatim_places(category, location)
+            if not elements:
+                return ("The OpenStreetMap servers are overloaded right now, so no places "
+                        "could be loaded. Tell the user to try again in a minute (this is "
+                        "not proof that there are none).")
 
         places = []
         for el in elements:
@@ -365,7 +530,8 @@ class ToolBox:
                 "name": name,
                 "distance_m": _distance_m(lat, lon, plat, plon),
                 "address": _address(tags) or el.get("address", ""),
-                "opening_hours": tags.get("opening_hours", ""),
+                "opening_hours": _readable_hours(tags.get("opening_hours", "")),
+                "cuisine": tags.get("cuisine", "").replace(";", ", ").replace("_", " "),
                 "website": tags.get("website") or tags.get("contact:website", ""),
                 "lat": plat,
                 "lon": plon,
@@ -386,13 +552,17 @@ class ToolBox:
                 f"No {category} found within {radius / 1000:.1f} km of {centre['name']} "
                 "in OpenStreetMap. Try a broader location."
             )
-        lines = [f"{category} near {centre['name']} (source: OpenStreetMap):"]
+        what = f"{cuisine.replace('_', ' ')} {category}" if cuisine and not note else category
+        lines = [f"{note}{what} near {centre['name']} (source: OpenStreetMap). "
+                 "Copy names, addresses and opening hours exactly as written:"]
         for p in unique:
             line = f"- {p['name']} - {p['distance_m']} m away"
+            if p["cuisine"]:
+                line += f" ({p['cuisine']})"
             if p["address"]:
                 line += f", {p['address']}"
             if p["opening_hours"]:
-                line += f", open: {p['opening_hours']}"
+                line += f", open {p['opening_hours']}"
             if p["website"]:
                 line += f", {p['website']}"
             lines.append(line)
@@ -411,8 +581,7 @@ class ToolBox:
             f"Official languages: {facts.get('languages')}",
             f"Currency: {facts.get('currencies')}",
             f"Phone prefix: {facts.get('phones')}",
-            f"Emergency numbers: {facts.get('emergency')} (a number without "
-            "'= service' has no known use in the source: do not guess it)",
+            _emergency_lines(facts.get("emergency", "")),
             f"Driving side: {facts.get('driving')}",
             "(source: Wikidata)",
         ])
@@ -454,45 +623,67 @@ class ToolBox:
                 r"\b(as )?(an? )?(EU|European)( Union)?( citizens?)?\b", "",
                 question, flags=re.IGNORECASE,
             )
-        who = f"{nationality} citizen" if nationality else "foreigner"
+        status = _eu_status(nationality)
+        who = {
+            "eu": "EU citizen",
+            "non-eu": "non-EU national residence permit",
+        }.get(status, "foreigner")
         question = " ".join(question.split())
-
         # Search engines rate-limit or return nothing at random: try a few
-        # simpler query variants and backends before giving up.
+        # simpler query variants before giving up. "Register at the town hall"
+        # alone finds change-of-address pages for people who already live
+        # there, so one variant asks for the newcomer procedure explicitly.
         variants = [
             f"{question} {city} {country} {who}",
+            f"{country} {who} register municipality after arrival" if status else "",
             f"{question} {country} {who}",
             f"{question} {city} {country}",
         ]
         query, results = variants[0], []
-        for query in dict.fromkeys(" ".join(v.split()) for v in variants):
+        for query in dict.fromkeys(" ".join(v.split()) for v in variants if v):
             results = _web_search(query)
             if results:
                 break
         if not results:
             return "Web search is not available right now. Suggest the official city or government website."
         results.sort(key=lambda r: not _is_official(r.get("href", "")))
-        lines = [f"Search results for '{query}' (official sources first):"]
+        lines = []
+        if status == "non-eu":
+            lines.append(
+                f"USER STATUS: {nationality} = NON-EU national arriving from abroad. "
+                "Only give steps for non-EU nationals (visa / residence permit, first "
+                "registration). Ignore parts meant only for EU citizens or for people "
+                "who already live in the country (change of address)."
+            )
+        elif status == "eu":
+            lines.append(
+                f"USER STATUS: {nationality} = EU/EEA citizen arriving from abroad: "
+                "no visa needed. Give the steps for EU citizens' first registration."
+            )
+        lines.append(f"Search results for '{query}' (official sources first):")
         for r in results[:5]:
             tag = "[OFFICIAL] " if _is_official(r.get("href", "")) else ""
             lines.append(f"- {tag}{r.get('title')}\n  {r.get('href')}\n  {r.get('body')}")
 
-        # Small models rarely chain a second tool call, so read the best page
-        # right away and give its text with the results.
-        for r in results[:3]:
-            try:
-                page = html_to_text(get_text(r["href"]))
-            except Exception:
-                continue
-            if len(page) > 300:
-                lines.append(f"\nText of the best page ({r['href']}):\n{page[:2200]}")
-                break
-        lines.append("\nExplain the steps that apply to the user, with the source link.")
+        # Small models rarely chain a second tool call, so read the most
+        # relevant page right away and give its text with the results.
+        best = _best_page(results[:5], status)
+        if best:
+            lines.append(f"\nText of the most relevant page ({best[0]}):\n{best[1][:2200]}")
+        lines.append(
+            "\nAnswer with numbered concrete steps taken from the text above (where to "
+            "go, deadline, documents, what happens next) that apply to this user, then "
+            "the source link (an [OFFICIAL] one if there is one). Do not just tell the "
+            "user to visit a website."
+        )
         return "\n".join(lines)
 
     def read_webpage(self, url: str) -> str:
+        url = str(url).strip()
         if urlparse(url).scheme not in ("http", "https"):
             return "Only http(s) links can be read."
+        if not _is_public_host(urlparse(url).hostname or ""):
+            return "Only public websites can be read (not this computer or the local network)."
         html = get_text(url)
         text = html_to_text(html)
         if not text:
@@ -513,10 +704,13 @@ class ToolBox:
         upcoming = [h for h in holidays if h["date"] >= today.isoformat()][:8]
         if not upcoming:
             return f"No holiday data for {code}."
-        lines = [f"Upcoming public holidays in {code} (source: date.nager.at):"]
+        lines = [f"Upcoming public holidays in {code} (source: date.nager.at). Use these "
+                 "names; do not add other names or explanations:"]
         for h in upcoming:
-            scope = "nationwide" if h.get("global", True) else "regional"
-            lines.append(f"- {h['date']}: {h['localName']} ({h['name']}), {scope}")
+            day = date.fromisoformat(h["date"]).strftime("%a %d %b %Y")
+            scope = "" if h.get("global", True) else " (only in some regions)"
+            local = f" - local name: {h['localName']}" if h["localName"] != h["name"] else ""
+            lines.append(f"- {day}: {h['name']}{local}{scope}")
         return "\n".join(lines)
 
     def weather_forecast(self, city: str) -> str:
@@ -543,11 +737,23 @@ class ToolBox:
         return "\n".join(lines)
 
     def convert_currency(self, amount: float, from_currency: str, to_currency: str) -> str:
-        src, dst = from_currency.strip().upper(), to_currency.strip().upper()
-        data = get_json(
-            "https://api.frankfurter.dev/v1/latest",
-            params={"base": src, "symbols": dst},
-        )
+        src, dst = str(from_currency).strip().upper(), str(to_currency).strip().upper()
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            return "The amount must be a number."
+        if amount <= 0:
+            return "The amount must be a positive number."
+        if not (re.fullmatch(r"[A-Z]{3}", src) and re.fullmatch(r"[A-Z]{3}", dst)):
+            return "Use 3-letter currency codes, e.g. EUR, USD, MXN."
+        try:
+            data = get_json(
+                "https://api.frankfurter.dev/v1/latest",
+                params={"base": src, "symbols": dst},
+            )
+        except FetchError:
+            return (f"No exchange rate for {src} to {dst}: the European Central Bank "
+                    "source only covers about 30 major currencies.")
         rate = data["rates"][dst]
         return (
             f"{amount} {src} = {float(amount) * rate:.2f} {dst} "
@@ -556,12 +762,18 @@ class ToolBox:
 
     # ----- memory ---------------------------------------------------------
     def remember(self, key: str, value: str) -> str:
-        return self.memory.remember(key, value)
+        key = str(key).strip().lower().replace(" ", "_").replace("-", "_")
+        value = str(value).strip()
+        problem = safe_memory_value(key, value)
+        return problem or self.memory.remember(key, value)
 
     def forget(self, key: str) -> str:
         return self.memory.forget(key)
 
     def add_task(self, title: str, deadline: str = "") -> str:
+        title = str(title).strip()
+        if len(title) > 100 or safe_memory_value("task", title):
+            return "Not added: a task must be a short moving or paperwork step."
         return self.memory.add_task(title, deadline)
 
     def complete_task(self, task_id: int) -> str:
@@ -613,7 +825,10 @@ class ToolBox:
                 {
                     "category": {**s, "enum": list(PLACE_CATEGORIES)},
                     "location": {**s, "description": "City, neighbourhood or address, e.g. 'Mechelen, Belgium'"},
-                    "limit": {"type": "integer", "description": "How many places (max 10)"},
+                    "limit": {"type": "integer", "description": "How many places (3 to 10)"},
+                    "cuisine": {**s, "description": "Optional, only for restaurant, cafe or "
+                                "fast_food: kind of food in English as in OpenStreetMap, e.g. "
+                                "burger, pizza, mexican, sushi, kebab, vegetarian, vegan, halal"},
                 },
                 ["category", "location"],
             ),
