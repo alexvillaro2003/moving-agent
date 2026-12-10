@@ -371,6 +371,8 @@ class NewcomerAgent:
                 events += self._emergency_lookup(on_tool)
             if scope == "ABUSE" and not guard.has_insult(user_message):
                 scope = "OFF"  # e.g. "pharmacy + write a poem" is not an insult
+            if scope == "OFF" and guard.looks_on_topic(user_message):
+                scope = "ON"  # the small classifier is wrong on these (see guard)
             if scope != "ON":
                 kind = {"OFF": "off_topic", "ILLEGAL": "illegal", "ABUSE": "abuse"}[scope]
                 return self._blocked(user_message, kind, start)
@@ -401,7 +403,11 @@ class NewcomerAgent:
                     grounded = any(e.name not in MEMORY_TOOLS for e in events)
                     if events and not ASKS_SOMETHING.search(user_message):
                         grounded = True
-                    if not grounded and not nudged and len(answer) > NUDGE_MIN_CHARS:
+                    # Asking back ("Would you like some options?") instead of
+                    # searching is also caught when the user asked something.
+                    asks_back = (not events and answer.endswith("?")
+                                 and bool(ASKS_SOMETHING.search(user_message)))
+                    if not grounded and not nudged and (len(answer) > NUDGE_MIN_CHARS or asks_back):
                         nudged = True
                         if on_text:
                             on_text("")

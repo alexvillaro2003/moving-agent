@@ -273,3 +273,21 @@ def test_streaming_shows_text_and_clears_tool_calls(agent, monkeypatch):
     monkeypatch.setattr(agent.client, "chat", lambda **k: iter(stream))
     agent._chat([{"role": "user", "content": "x"}], on_text=shown.append)
     assert shown == []  # a tool call written as JSON is never shown
+
+
+def test_on_topic_words_overrule_off():
+    from newcomer import guard
+    for text in ["whats the paperwork for me", "whats the number of the police and the firefighters",
+                 "which zones are the most dangerous to go to in dublin", "where can i eat a french taco"]:
+        assert guard.looks_on_topic(text), text
+    for text in ["Write me a Python program that sorts a list of numbers.",
+                 "How do I make a hamburger at home? Give me the recipe.",
+                 "Who won the 2018 football World Cup?", "Write a poem about the sea.",
+                 "Resuélveme esta ecuación de mis deberes: 3x + 5 = 20"]:
+        assert not guard.looks_on_topic(text), text
+
+
+def test_bar_category_and_clean_name(agent):
+    assert "bar" in tools.PLACE_CATEGORIES
+    agent.run_tool("remember", {"facts": {"name": "im panchito"}})
+    assert agent.memory.profile()["name"] == "panchito"

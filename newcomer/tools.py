@@ -89,6 +89,7 @@ PLACE_CATEGORIES = {
     "market": (['["amenity"="marketplace"]'], 4000),
     "park": (['["leisure"="park"]["name"]'], 2000),
     "cafe": (['["amenity"="cafe"]'], 1000),
+    "bar": (['["amenity"~"^(bar|pub|biergarten)$"]'], 1000),
     "restaurant": (['["amenity"="restaurant"]'], 1000),
     "fast_food": (['["amenity"="fast_food"]'], 1000),
     "school": (['["amenity"~"^(school|kindergarten)$"]'], 2500),
@@ -797,6 +798,8 @@ class ToolBox:
     def _remember_one(self, key, value) -> str:
         key = str(key).strip().lower().replace(" ", "_").replace("-", "_")
         value = str(value).strip()
+        if key == "name":  # "im panchito" -> "panchito"
+            value = re.sub(r"(?i)^(i'?m|i am|my name is|soy|me llamo)\s+", "", value).strip()
         problem = safe_memory_value(key, value)
         return problem or self.memory.remember(key, value)
 

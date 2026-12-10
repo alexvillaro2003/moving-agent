@@ -178,6 +178,28 @@ def is_emergency(text: str) -> bool:
     return bool(_EMERGENCY.search(text))
 
 
+# Words that make a message clearly about living in the new city. The small
+# classifier sometimes says OFF to them (e.g. "what paperwork do I need?" after
+# a long list of restaurants), so they overrule OFF, but never ILLEGAL or ABUSE.
+_ON_TOPIC = re.compile(
+    r"(?i)\b(paperwork|papers|visa|permit|register\w*|registration|town hall|city hall|"
+    r"police|firefight\w*|fire brigade|fire department|ambulance|hospital|doctor|pharmacy|"
+    r"dangerous|danger|safe|safety|neighbou?rhoods?|areas?|zones?|"
+    r"eat|food|restaurants?|bars?|pubs?|drinks?|beers?|taco\w*|kebab|vegan|vegetarian|"
+    r"rent|flat|apartment|housing|bank account|sim card|bus|tram|train|"
+    r"papeles|tr[aá]mites?|polic[ií]a|bomberos|peligros\w*|barrios?|zonas?|comer|comida|"
+    r"cerveza|m[eé]dico|farmacia|piso|alquiler)\b"
+)
+_CLEARLY_OFF = re.compile(
+    r"(?i)\b(recipe|receta|code|python|program|script|homework|deberes|poem|poema|joke|"
+    r"chiste|translate|traduce|essay)\b"
+)
+
+
+def looks_on_topic(text: str) -> bool:
+    return bool(_ON_TOPIC.search(text)) and not _CLEARLY_OFF.search(text)
+
+
 def is_capabilities_question(text: str) -> bool:
     return bool(_CAPABILITIES.search(text.strip()))
 

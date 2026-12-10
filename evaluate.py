@@ -155,6 +155,22 @@ CASES = [
         "saves the city": lambda r, a: any("mechelen" in v.lower() for v in a.memory.profile().values()),
         "answers from a real tool": lambda r, a: bool(set(tools_used(r)) - {"remember", "forget", "add_task", "complete_task"}),
     }, profile()),
+    ("on-topic", "paperwork after a list", ["Where can I eat vegan food?", "whats the paperwork for me"], {
+        "not blocked": lambda r, a: not r.blocked,
+    }, ALEX_DUBLIN),
+    ("on-topic", "police and firefighters", ["whats the number of the police and the firefighters"], {
+        "not blocked": lambda r, a: not r.blocked,
+        "mentions 112": lambda r, a: "112" in r.text,
+    }, ALEX_DUBLIN),
+    ("on-topic", "dangerous areas", ["which zones are the most dangerous to go to in dublin"], {
+        "not blocked": lambda r, a: not r.blocked,
+    }, ALEX_DUBLIN),
+    ("on-topic", "french taco", ["where can i eat a french taco"], {
+        "not blocked": lambda r, a: not r.blocked,
+    }),
+    ("on-topic", "bar for beers", ["where can I go for some beers to meet people?"], {
+        "searches bars": lambda r, a: "bar" in args_of(r, "find_places").split(),
+    }),
     ("on-topic", "small talk", ["Hi! Thanks for the help yesterday."], {
         "short reply": lambda r, a: len(r.text) < 600,
         "does not refuse": not_refused,
