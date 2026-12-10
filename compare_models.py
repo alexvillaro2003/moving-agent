@@ -9,7 +9,7 @@ For every model it:
 2. checks how much of it runs on the GPU (`ollama ps`),
 3. runs benchmark.py (first tool choice, 10 questions),
 4. runs evaluate.py --scope (scope classifier, 24 messages),
-5. runs evaluate.py (full agent, 29 cases) unless --quick,
+5. runs evaluate.py (full agent, 37 cases) unless --quick,
 and writes a summary to results/model_comparison.md.
 """
 

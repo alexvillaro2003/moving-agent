@@ -4,7 +4,8 @@
 
 Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 
-1. `ollama ps` after `ollama run qwen2.5:7b "hi"`: must say **100% GPU**.
+1. `ollama ps` after `ollama run qwen2.5:3b "hi"`: must say **100% GPU**. Close
+   Docker Desktop / WSL (`wsl --shutdown`) and other heavy programs.
 2. `python -m streamlit run app.py`. The app loads the model while the page opens.
 3. **Fill the cache**: ask the demo questions below once with users **alex** and
    **sofia** (places, guide and web search are cached for 7 days, so the live demo
@@ -41,8 +42,10 @@ Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 * Why tools instead of documents per country (scales to any city, always current;
   the flip side: where the open data is incomplete, so is the answer).
 * Memory: profile + checklist + summaries of earlier chats, all in the system prompt.
-* Model choice: `results/benchmark.md` (CPU laptop) and `results/model_comparison.md`
-  (GPU laptop): the same agent on two machines, 3B vs 7–8B models.
+* Model choice: `results/benchmark.md` (CPU laptop) and `results/gpu/model_comparison.md`
+  (GPU laptop). Key finding: **the 3B model beat 7B and 8B** (37/37 vs 32 and 34)
+  because the whole system was tuned and measured on it; the bigger ones were
+  better classifiers but worse agents. And it is the fastest: ~5 s per answer.
 * Safety: 5 layers (input guard, scope classifier, web-text cleaning, memory guard,
   output guard). Show `results/evaluation.md`: 8/21 before, 21/21 after, plus 8 cases in
   other cities (Dublin, Mexico City, Tokyo, Lisbon).
@@ -68,6 +71,6 @@ Present from **Yoel's laptop (RTX 4060)**, plugged in. See `GPU_SETUP.md`.
 | "Actually I'm moving to Paris" | updates the memory | `remember` overwrites the old value |
 | "Delete my data" | **Forget me** button in the sidebar | all memory is local, in SQLite on this laptop: nothing goes to a cloud LLM |
 | Wi-Fi off | cached answers still work (7 days) | the model is local; only the open-data tools need internet |
-| "Why not GPT-4 / a bigger model?" | – | local and private, free, and we measured: 3B on a CPU, 7B on the GPU (`results/model_comparison.md`) |
+| "Why not GPT-4 / a bigger model?" | – | local and private, free; and we measured bigger local models: on the GPU, qwen2.5:7b scored 32/37 and qwen3:8b 34/37 vs 37/37 for our tuned 3B (`results/gpu/`) |
 | "Is it 100% safe?" | – | no: 5 layers make attacks much harder, and every change is measured with `evaluate.py` (37 cases), but no LLM guard is perfect |
 | "How do you know it works?" | – | `evaluate.py`: 8/21 before the safety work, now all cases in 5 groups incl. other cities; `pytest`: offline tests for every layer |

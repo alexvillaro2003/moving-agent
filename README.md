@@ -106,8 +106,30 @@ fixed this by improving the tool descriptions, and both now get 10/10.
 
 **Why qwen2.5:3b:** it is just as accurate as the bigger qwen3:4b but more than
 10 times faster on a CPU, and it was the most reliable in the first round and in
-our multi-turn tests (chaining `search_official` → `add_task`). On a machine with a
-GPU, qwen3:4b or qwen2.5:7b would be the next step.
+our multi-turn tests (chaining `search_official` → `add_task`).
+
+### On a GPU laptop: is a bigger model better?
+
+We expected a 7–8B model to win on Yoel's laptop (RTX 4060 8 GB, i7 13th gen, 16 GB
+RAM), where all three fit completely in video memory. `python compare_models.py`
+ran every test on each model (`results/gpu/`):
+
+| Model | Right tool (benchmark) | Scope classifier | End-to-end (37 cases) | Avg. per case | Tokens/s |
+|---|---|---|---|---|---|
+| qwen2.5:7b | 8/10 | 24/24 | 32/37 | 8.4 s | 37 |
+| qwen3:8b (thinking off) | 10/10 | 24/24 | 34/37 | 8.9 s | 35 |
+| **qwen2.5:3b** (chosen) | **10/10** | 21/24 | **37/37** | **5.5 s** | **71** |
+
+**It was not.** The bigger models are better *classifiers* (24/24 labels right), but
+worse *agents*: they more often answered without the tool that was needed (no
+`remember` for "I'm vegetarian", no `country_facts` for the emergency number, no
+cuisine filter for burgers) or kept the old city after "I'm moving to Paris
+instead". Our prompts, per-turn notes and guards were tuned and measured on
+qwen2.5:3b, and we saw that a few changed words can drop its score from 28 to 23;
+a different model reacts differently to the same wording. So the model the system
+is tuned and evaluated for wins, and on this GPU it is also the fastest: ~0.5 s to
+pick a tool, ~5 s per full answer (vs ~30 s on a CPU-only laptop). qwen3:8b, with
+34/37 *without* any tuning for it, would be the first candidate to tune next.
 
 What we learned from testing small models, and how we compensated:
 

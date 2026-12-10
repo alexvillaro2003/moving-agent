@@ -11,10 +11,10 @@ MEMORY_DB = DATA_DIR / "memory.db"
 DATA_DIR.mkdir(exist_ok=True)
 CACHE_DIR.mkdir(exist_ok=True)
 
-# Model chosen after running benchmark.py and evaluate.py (see README, "Model
-# choice"). The first one that is installed is used: on a laptop with an 8 GB
-# GPU the 7B model fits in video memory; on a CPU-only laptop the 3B model is
-# the one that is fast enough. NEWCOMER_MODEL=... forces a model.
+# Model chosen after running benchmark.py, evaluate.py and compare_models.py
+# (see README, "Model choice"): qwen2.5:3b won on both laptops, also against
+# qwen2.5:7b and qwen3:8b on an RTX 4060. The first installed one is used;
+# NEWCOMER_MODEL=... forces a model.
 PREFERRED_MODELS = ["qwen2.5:3b", "qwen2.5:7b"]
 DEFAULT_MODEL = os.getenv("NEWCOMER_MODEL", "qwen2.5:3b")
 

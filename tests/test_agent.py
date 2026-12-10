@@ -239,8 +239,10 @@ def test_cuisine_filters():
 def test_pick_model(monkeypatch):
     import config
     monkeypatch.delenv("NEWCOMER_MODEL", raising=False)
-    assert config.pick_model(["qwen2.5:3b", "qwen2.5:7b"]) == "qwen2.5:7b"
-    assert config.pick_model(["qwen2.5:3b"]) == "qwen2.5:3b"
+    first = config.PREFERRED_MODELS[0]
+    assert config.pick_model(["llama3.2:3b", first]) == first
+    assert config.pick_model(["qwen2.5:7b"]) == "qwen2.5:7b"  # next preferred
+    assert config.pick_model([]) == config.DEFAULT_MODEL
     monkeypatch.setenv("NEWCOMER_MODEL", "llama3.2:3b")
     assert config.pick_model(["qwen2.5:7b"]) == "llama3.2:3b"
 

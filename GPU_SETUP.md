@@ -1,9 +1,10 @@
 # Running Newcomer on a laptop with an NVIDIA GPU
 
 Tested target: Lenovo laptop, GeForce RTX 4060 (8 GB), Intel i7 13th gen, 16 GB RAM,
-Windows. With 8 GB of video memory a 7–8B model fits completely on the GPU, which
-makes answers several times faster than on a CPU and lets us use a bigger, more
-accurate model.
+Windows. With 8 GB of video memory even a 7–8B model fits completely on the GPU.
+Our measurements (`results/gpu/model_comparison.md`): **qwen2.5:3b is still the best
+choice** — 37/37 end-to-end cases, ~5 s per answer — ahead of qwen3:8b (34/37) and
+qwen2.5:7b (32/37). See README, "On a GPU laptop".
 
 ## 1. Install (once, ~20 min, mostly downloads)
 
@@ -26,11 +27,11 @@ accurate model.
 ## 2. Check that the GPU is used
 
 ```powershell
-ollama run qwen2.5:7b "hi"
+ollama run qwen2.5:3b "hi"
 ollama ps
 ```
 
-The `PROCESSOR` column must say **100% GPU**. If it says CPU or a split like
+The `PROCESSOR` column must say **100% GPU** (qwen2.5:3b: ~2.5 GB; qwen2.5:7b: 4.8 GB). If it says CPU or a split like
 `40%/60% CPU/GPU`: update the driver, close other programs that use the GPU
 (games, browsers with many tabs), and **plug the laptop in** — on battery a laptop
 GPU runs much slower.
@@ -42,10 +43,11 @@ python compare_models.py
 ```
 
 It pulls missing models, checks the GPU share, and runs the benchmark, the scope
-classifier test and the full 29-case evaluation for each model. The summary goes
+classifier test and the full 37-case evaluation for each model. The summary goes
 to `results/model_comparison.md`. Pick the model with the best end-to-end score
-that answers fast enough; if it is not `qwen2.5:7b`, put it first in
-`PREFERRED_MODELS` in `config.py`.
+that answers fast enough and put it first in `PREFERRED_MODELS` in `config.py`
+(today: `qwen2.5:3b`). Move the results to `results/gpu/` so they do not replace
+the CPU results in `results/`.
 
 Quick version (skips the long evaluation): `python compare_models.py --quick`.
 
@@ -55,8 +57,8 @@ Quick version (skips the long evaluation): `python compare_models.py --quick`.
 python -m streamlit run app.py
 ```
 
-The app picks the first installed model from `PREFERRED_MODELS` (`qwen2.5:7b`
-before `qwen2.5:3b`) and loads it while the page opens. The model can be changed
+The app picks the first installed model from `PREFERRED_MODELS` (`qwen2.5:3b`)
+and loads it while the page opens. The model can be changed
 in the sidebar.
 
 ## Troubleshooting
